@@ -18,7 +18,8 @@ export async function registerShareRoutes(app: FastifyInstance) {
     if (!owner) return;
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_expiry" });
-    const token = randomBytes(32).toString("base64url");\n    const id = randomBytes(16).toString("hex");
+    const token = randomBytes(32).toString("base64url");
+    const id = randomBytes(16).toString("hex");
     const now = new Date();
     const expiresAt = new Date(now.getTime() + parsed.data.expiresInHours * 60 * 60 * 1000);
     const db = await getDb();
