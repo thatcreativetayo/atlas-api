@@ -194,10 +194,19 @@ app.get<{ Querystring: { campus?: string; from?: string; to?: string } }>("/v1/r
 });
 
 app.setNotFoundHandler((request, reply) => reply.code(404).send({ error: "not_found", path: request.url }));
-app.setErrorHandler((error, request, reply) => {
+app.setErrorHandler((error: unknown, request, reply) => {
   request.log.error({ err: error }, "request failed");
-  const status = error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;
-  reply.code(status).send({ error: status >= 500 ? "internal_error" : "request_error", message: status >= 500 ? "Something went wrong." : error.message });
+  const message = error instanceof Error ? error.message : "Unexpected request error";
+  const candidateStatus = typeof error === "object" && error !== null && "statusCode" in error
+    ? (error as { statusCode?: unknown }).statusCode
+    : undefined;
+  const status = typeof candidateStatus === "number" && candidateStatus >= 400 && candidateStatus <= 599
+    ? candidateStatus
+    : 500;
+  reply.code(status).send({
+    error: status >= 500 ? "internal_error" : "request_error",
+    message: status >= 500 ? "Something went wrong." : message,
+  });
 });
 
 app.addHook("onClose", async () => closeDb());
