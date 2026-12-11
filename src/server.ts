@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { env, allowedOrigins } from "./config.js";
 import { getDb, closeDb } from "./db.js";
 import { campuses } from "./campuses.js";
@@ -32,7 +32,10 @@ app.addHook("onRequest", async (request, reply) => {
 
 function adminOnly(request: { headers: Record<string, unknown> }) {
   const token = request.headers["x-admin-token"];
-  return typeof token === "string" && token.length === env.ATLAS_ADMIN_TOKEN.length && token === env.ATLAS_ADMIN_TOKEN;
+  if (typeof token !== "string") return false;
+  const supplied = Buffer.from(token);
+  const expected = Buffer.from(env.ATLAS_ADMIN_TOKEN);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 function unauthorized(reply: { code: (status: number) => { send: (payload: unknown) => unknown } }) {
   return reply.code(401).send({ error: "unauthorized", message: "Admin access is required." });
@@ -161,9 +164,10 @@ app.post("/v1/admin/network/import", async (request, reply) => {
   if (!parsed.success) return reply.code(400).send({ error: "invalid_payload", details: parsed.error.flatten() });
   const db = await getDb();
   const { campusSlug, nodes, edges } = parsed.data;
-  const nodeIds = new Set(nodes.map((node) => node.id));
+  const existingNodes = await db.collection("pathNodes").find({ campusSlug, id: { $in: [...new Set(edges.flatMap((edge) => [edge.fromNodeId, edge.toNodeId]))] } }).project({ id: 1 }).toArray();
+  const nodeIds = new Set([...nodes.map((node) => node.id), ...existingNodes.map((node) => String(node.id))]);
   if (edges.some((edge) => !nodeIds.has(edge.fromNodeId) || !nodeIds.has(edge.toNodeId))) {
-    return reply.code(400).send({ error: "invalid_graph", message: "Every imported edge must reference a node in this payload." });
+    return reply.code(400).send({ error: "invalid_graph", message: "Every edge must reference a node already stored or included in this import." });
   }
   const now = new Date();
   if (nodes.length) await db.collection("pathNodes").bulkWrite(nodes.map((node) => ({
