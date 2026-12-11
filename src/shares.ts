@@ -18,12 +18,12 @@ export async function registerShareRoutes(app: FastifyInstance) {
     if (!owner) return;
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_expiry" });
-    const token = randomBytes(32).toString("base64url");
+    const token = randomBytes(32).toString("base64url");\n    const id = randomBytes(16).toString("hex");
     const now = new Date();
     const expiresAt = new Date(now.getTime() + parsed.data.expiresInHours * 60 * 60 * 1000);
     const db = await getDb();
-    const result = await db.collection("shareSessions").insertOne({
-      id: randomBytes(16).toString("hex"),
+    await db.collection("shareSessions").insertOne({
+      id,
       ownerId: owner.id,
       tokenHash: hashToken(token),
       createdAt: now,
@@ -33,7 +33,7 @@ export async function registerShareRoutes(app: FastifyInstance) {
       lastLocation: null,
       lastUpdatedAt: null,
     });
-    return reply.code(201).send({ id: result.insertedId ? undefined : undefined, shareId: (await db.collection("shareSessions").findOne({ tokenHash: hashToken(token) }))?.id, token, expiresAt, recipientConsentRequired: true });
+    return reply.code(201).send({ id, token, expiresAt, recipientConsentRequired: true });
   });
 
   app.post<{ Params: { token: string } }>("/v1/shares/:token/accept", async (request, reply) => {

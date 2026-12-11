@@ -158,7 +158,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
             stream: false,
             tools,
             tool_choice: "auto",
-            extra_body: { chat_template_kwargs: { enable_thinking: true } },
+            chat_template_kwargs: { enable_thinking: true },
           }),
           signal: AbortSignal.timeout(35000),
         });
