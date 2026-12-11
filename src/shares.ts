@@ -52,10 +52,10 @@ export async function registerShareRoutes(app: FastifyInstance) {
       tokenHash: hashToken(request.params.token),
       expiresAt: { $gt: new Date() },
       revokedAt: null,
-      acceptedAt: { $ne: null },
-    }, { projection: { _id: 0, lastLocation: 1, lastUpdatedAt: 1, expiresAt: 1 } });
-    if (!share) return reply.code(404).send({ error: "share_unavailable", message: "This link is not active. The owner may need to share it again." });
-    return { location: share.lastLocation ?? null, lastUpdatedAt: share.lastUpdatedAt ?? null, expiresAt: share.expiresAt };
+    }, { projection: { _id: 0, acceptedAt: 1, lastLocation: 1, lastUpdatedAt: 1, expiresAt: 1 } });
+    if (!share) return reply.code(404).send({ error: "share_unavailable", message: "This link is expired or revoked." });
+    const accepted = Boolean(share.acceptedAt);
+    return { accepted, location: accepted ? share.lastLocation ?? null : null, lastUpdatedAt: accepted ? share.lastUpdatedAt ?? null : null, expiresAt: share.expiresAt };
   });
 
   app.post<{ Params: { id: string } }>("/v1/shares/:id/location", async (request, reply) => {
