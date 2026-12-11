@@ -8,6 +8,10 @@ import { getDb, closeDb } from "./db.js";
 import { campuses } from "./campuses.js";
 import { feedbackSchema, moderationSchema, networkImportSchema, placesImportSchema, reportSchema, campusSlugSchema } from "./schemas.js";
 import { findVerifiedWalkingRoute } from "./routing.js";
+import { registerAuthRoutes } from "./auth.js";
+import { registerShareRoutes } from "./shares.js";
+import { registerAiRoutes } from "./ai.js";
+import { registerAdminRoutes } from "./admin.js";
 
 const app = Fastify({
   logger: { level: env.NODE_ENV === "production" ? "info" : "debug", redact: ["req.headers.authorization", "req.headers.x-admin-token"] },
@@ -47,6 +51,10 @@ function publicPlace(place: Record<string, unknown>) {
 }
 
 app.get("/health", async () => ({ ok: true, service: "atlas-api", status: "ready", timestamp: new Date().toISOString() }));
+app.get("/v1/status", async () => {
+  const { authEnabled, aiEnabled } = await import("./config.js");
+  return { service: "atlas-api", authEnabled, aiEnabled, campuses: campuses.map((campus) => campus.slug) };
+});
 app.get("/v1/campuses", async () => ({
   campuses: await Promise.all(campuses.map(async (campus) => {
     const db = await getDb();
@@ -212,18 +220,36 @@ app.post("/v1/admin/network/import", async (request, reply) => {
   return { campusSlug, nodes: nodes.length, edges: edges.length };
 });
 
-app.get<{ Querystring: { campus?: string; from?: string; to?: string } }>("/v1/routes/walk", async (request, reply) => {
-  const { campus, from, to } = request.query;
-  if (!campusSlugSchema.safeParse(campus).success || !from || !to) return reply.code(400).send({ error: "invalid_route_request" });
+app.get<{ Querystring: { campus?: string; from?: string; to?: string; fromPlace?: string; toPlace?: string } }>("/v1/routes/walk", async (request, reply) => {
+  const { campus, from, to, fromPlace, toPlace } = request.query;
+  if (!campusSlugSchema.safeParse(campus).success || ((!from || !to) && (!fromPlace || !toPlace))) return reply.code(400).send({ error: "invalid_route_request" });
   const db = await getDb();
+  let origin = from;
+  let destination = to;
+  if (fromPlace && toPlace) {
+    const [originPlace, destinationPlace] = await Promise.all([
+      db.collection("places").findOne({ campusSlug: campus, slug: fromPlace, verificationStatus: "verified" }),
+      db.collection("places").findOne({ campusSlug: campus, slug: toPlace, verificationStatus: "verified" }),
+    ]);
+    if (!originPlace || !destinationPlace || typeof originPlace.entranceNodeId !== "string" || typeof destinationPlace.entranceNodeId !== "string") {
+      return reply.code(404).send({ error: "verified_entrance_unavailable", message: "One or both places do not have a verified entrance connected to the pedestrian network." });
+    }
+    origin = originPlace.entranceNodeId;
+    destination = destinationPlace.entranceNodeId;
+  }
   const [nodes, edges] = await Promise.all([
     db.collection("pathNodes").find({ campusSlug: campus, verificationStatus: "verified" }).project({ _id: 0 }).toArray(),
     db.collection("pathEdges").find({ campusSlug: campus, verificationStatus: "verified", accessStatus: "open" }).project({ _id: 0 }).toArray(),
   ]);
-  const route = findVerifiedWalkingRoute(nodes as never[], edges as never[], from, to);
+  const route = findVerifiedWalkingRoute(nodes as never[], edges as never[], origin!, destination!);
   if (!route) return reply.code(404).send({ error: "verified_route_unavailable", message: "There is no connected verified walking route between those points." });
   return { campusSlug: campus, ...route };
 });
+
+await registerAuthRoutes(app);
+await registerShareRoutes(app);
+await registerAiRoutes(app);
+await registerAdminRoutes(app);
 
 app.setNotFoundHandler((request, reply) => reply.code(404).send({ error: "not_found", path: request.url }));
 app.setErrorHandler((error: unknown, request, reply) => {

@@ -19,6 +19,7 @@ export const placeSchema = z.object({
   aliases: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
   category: z.string().trim().min(2).max(80),
   department: z.string().trim().max(120).optional(),
+  entranceNodeId: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(1200).optional(),
   location: pointSchema,
   verificationStatus: z.enum(["candidate", "needs_review", "verified"]),
