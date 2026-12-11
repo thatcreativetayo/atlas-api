@@ -24,7 +24,15 @@ export const placeSchema = z.object({
   verificationStatus: z.enum(["candidate", "needs_review", "verified"]),
   verifiedAt: z.string().datetime().optional(),
   sources: z.array(sourceSchema).min(1).max(10),
-}).strict();
+}).strict().superRefine((place, context) => {
+  if (place.verificationStatus === "verified" && place.sources.some((source) => source.permissionStatus === "unknown")) {
+    context.addIssue({
+      code: "custom",
+      path: ["sources"],
+      message: "Verified public places require a reviewed open licence or explicit permission record.",
+    });
+  }
+});
 export const placesImportSchema = z.object({ places: z.array(placeSchema).min(1).max(500) }).strict();
 export const feedbackSchema = z.object({
   type: z.enum(["general", "bug", "feature", "usability"]),

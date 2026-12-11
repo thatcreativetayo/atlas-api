@@ -80,6 +80,31 @@ app.get<{ Querystring: { q?: string; campus?: string; category?: string; limit?:
   return { places: places.map((place) => publicPlace(place as Record<string, unknown>)), total: places.length, query: q };
 });
 
+app.get<{ Params: { slug: string } }>("/v1/campuses/:slug/categories", async (request, reply) => {
+  const parsed = campusSlugSchema.safeParse(request.params.slug);
+  if (!parsed.success) return reply.code(404).send({ error: "campus_not_found" });
+  const db = await getDb();
+  const categories = await db.collection("places").aggregate([
+    { $match: { campusSlug: parsed.data, verificationStatus: "verified" } },
+    { $group: { _id: "$category", count: { $sum: 1 } } },
+    { $sort: { _id: 1 } },
+  ]).toArray();
+  return { campusSlug: parsed.data, categories: categories.map((item) => ({ name: item._id, count: item.count })) };
+});
+
+app.get<{ Params: { campusSlug: string; slug: string } }>("/v1/campuses/:campusSlug/places/:slug", async (request, reply) => {
+  const campus = campusSlugSchema.safeParse(request.params.campusSlug);
+  if (!campus.success) return reply.code(404).send({ error: "campus_not_found" });
+  const db = await getDb();
+  const place = await db.collection("places").findOne({
+    campusSlug: campus.data,
+    slug: request.params.slug,
+    verificationStatus: "verified",
+  }, { projection: { _id: 0 } });
+  if (!place) return reply.code(404).send({ error: "place_not_found" });
+  return { place };
+});
+
 app.get<{ Params: { slug: string } }>("/v1/campuses/:slug/snapshot", async (request, reply) => {
   const parsed = campusSlugSchema.safeParse(request.params.slug);
   if (!parsed.success) return reply.code(404).send({ error: "campus_not_found" });
@@ -124,6 +149,13 @@ app.get("/v1/admin/reports", async (request, reply) => {
   const db = await getDb();
   const reports = await db.collection("reports").find({}).sort({ createdAt: -1 }).limit(100).project({ _id: 0 }).toArray();
   return { reports };
+});
+
+app.get("/v1/admin/feedback", async (request, reply) => {
+  if (!adminOnly(request)) return unauthorized(reply);
+  const db = await getDb();
+  const feedback = await db.collection("feedback").find({}).sort({ createdAt: -1 }).limit(100).project({ _id: 0 }).toArray();
+  return { feedback };
 });
 
 app.patch<{ Params: { id: string } }>("/v1/admin/reports/:id", async (request, reply) => {

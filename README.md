@@ -41,3 +41,15 @@ All public place search and snapshot responses return verified records only. Eve
 
 ## Current limitations
 Authentication, account-backed saved places, live location sharing, uploads, AI provider integration, scheduled snapshot publication, and automated tests are not included in this first API foundation. Location-sharing endpoints will need recipient consent, expiry, token hashing and revocation before release.
+
+## Deployment checklist
+
+1. Provision a MongoDB Atlas database and create a least-privilege application user.
+2. Deploy this repository on a Node 22 host with `pnpm build` as the build command and `pnpm start` as the start command.
+3. Set `MONGODB_URI`, `MONGODB_DB`, `ATLAS_ADMIN_TOKEN`, `CORS_ORIGINS`, `PORT` and `HOST` in the host's secret/environment settings.
+4. Set `CORS_ORIGINS` to the exact frontend origin, without a trailing slash.
+5. Verify `/health`, then test a non-sensitive request to `/v1/campuses`.
+6. Keep the admin token in a password manager or deployment secret store. Never put it in `NEXT_PUBLIC_*` variables or browser code.
+7. Back up MongoDB and test restore before accepting real user reports.
+
+The API is not deployable until the MongoDB connection and a strong admin token are configured. CI validates TypeScript, route-graph unit tests and compilation; it does not connect to a live database.
