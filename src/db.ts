@@ -30,6 +30,7 @@ export async function getDb(): Promise<Db> {
     database.collection("authChallenges").createIndex({ email: 1, createdAt: -1 }),
     database.collection("users").createIndex({ email: 1 }, { unique: true }),
     database.collection("users").createIndex({ id: 1 }, { unique: true }),
+    database.collection("userPreferences").createIndex({ userId: 1 }, { unique: true }),
     database.collection("shareSessions").createIndex({ tokenHash: 1 }, { unique: true }),
     database.collection("shareSessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("shareSessions").createIndex({ ownerId: 1, createdAt: -1 }),

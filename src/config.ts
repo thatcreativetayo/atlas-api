@@ -10,7 +10,7 @@ const envSchema = z.object({
   ATLAS_ADMIN_TOKEN: z.string().min(24),
   SESSION_SECRET: z.string().min(32).optional(),
   RESEND_API_KEY: z.string().optional(),
-  AUTH_FROM_EMAIL: z.string().email().default("Atlas <onboarding@resend.dev>"),
+  AUTH_FROM_EMAIL: z.string().default("Atlas <onboarding@resend.dev>"),
   NVIDIA_API_KEY: z.string().optional(),
   NVIDIA_MODEL: z.string().default("nvidia/nemotron-3-ultra-550b-a55b"),
   NVIDIA_BASE_URL: z.string().url().default("https://integrate.api.nvidia.com/v1"),

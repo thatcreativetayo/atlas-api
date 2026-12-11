@@ -66,7 +66,18 @@ export const networkImportSchema = z.object({
     verificationStatus: z.enum(["candidate", "needs_review", "verified"]),
     sources: z.array(sourceSchema).min(1).max(10),
   })).max(10000),
-}).strict();
+}).strict().superRefine((network, context) => {
+  for (const [index, node] of network.nodes.entries()) {
+    if (node.verificationStatus === "verified" && node.sources.some((source) => source.permissionStatus === "unknown")) {
+      context.addIssue({ code: "custom", path: ["nodes", index, "sources"], message: "Verified path nodes require reviewed source rights." });
+    }
+  }
+  for (const [index, edge] of network.edges.entries()) {
+    if (edge.verificationStatus === "verified" && edge.sources.some((source) => source.permissionStatus === "unknown")) {
+      context.addIssue({ code: "custom", path: ["edges", index, "sources"], message: "Verified path edges require reviewed source rights." });
+    }
+  }
+});
 export const moderationSchema = z.object({
   status: z.enum(["approved", "rejected", "needs_information", "duplicate"]),
   moderationNote: z.string().trim().max(1000).optional(),
